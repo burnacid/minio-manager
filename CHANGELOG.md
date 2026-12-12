@@ -14,6 +14,7 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - Two-factor authentication with an authenticator app (TOTP) and one-time recovery codes.
 - Administrators can require two-factor authentication for all users and reset a user's 2FA.
 - `PUBLIC_URL` setting for the public address (used for passkeys).
+- Object browser: sort by name, size or last modified (click the column header); the choice is remembered.
 
 ## [0.1.0] - 2026-12-12
 

@@ -27,12 +27,42 @@ import {
   TextInput,
   Title,
   Tooltip,
+  UnstyledButton,
 } from '@mantine/core';
-import { IconDownload, IconFile, IconFolder, IconFolderPlus, IconRefresh, IconSettings, IconTrash, IconUpload } from '@tabler/icons-react';
+import { useLocalStorage } from '@mantine/hooks';
+import { IconChevronDown, IconChevronUp, IconSelector, IconDownload, IconFile, IconFolder, IconFolderPlus, IconRefresh, IconSettings, IconTrash, IconUpload } from '@tabler/icons-react';
 import { api, enc, serverUrl, type BucketDetail as BD, type ObjectEntry } from '../api';
 import { act, confirmDanger, formatBytes, formatDate, LoadState, notifyErr, notifyOk, useLoad } from '../util';
 import { PageHeader } from '../components/common';
 import { DeleteBucketModal, units } from './Buckets';
+
+type SortKey = 'name' | 'size' | 'date';
+
+/** Sorts a folder listing; folders always stay on top (sorted by name). */
+function sortObjects(list: ObjectEntry[], by: SortKey, desc: boolean): ObjectEntry[] {
+  const dir = desc ? -1 : 1;
+  const byName = (a: ObjectEntry, b: ObjectEntry) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const time = (o: ObjectEntry) => (o.lastModified ? new Date(o.lastModified).getTime() || 0 : 0);
+  return [...list].sort((a, b) => {
+    if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
+    if (a.isFolder) return by === 'name' ? dir * byName(a, b) : byName(a, b);
+    const d = by === 'size' ? a.size - b.size : by === 'date' ? time(a) - time(b) : byName(a, b);
+    return d !== 0 ? dir * d : byName(a, b);
+  });
+}
+
+function SortTh({ label, by, sort, onSort }: { label: string; by: SortKey; sort: { by: SortKey; desc: boolean }; onSort: (by: SortKey) => void }) {
+  const active = sort.by === by;
+  const Icon = !active ? IconSelector : sort.desc ? IconChevronDown : IconChevronUp;
+  return (
+    <Table.Th aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
+      <UnstyledButton onClick={() => onSort(by)} style={{ display: 'flex', alignItems: 'center', gap: 4, fontWeight: 'inherit', fontSize: 'inherit' }}>
+        {label}
+        <Icon size={14} stroke={1.8} style={{ opacity: active ? 1 : 0.4 }} />
+      </UnstyledButton>
+    </Table.Th>
+  );
+}
 
 export default function BucketDetail() {
   const bucket = useParams().bucket!;
@@ -152,7 +182,11 @@ function ObjectBrowser({ bucket }: { bucket: string }) {
       onConfirm: () => act(() => api.del(`/api/buckets/${enc(bucket)}/objects`, { keys: selected }), 'Deleted').then((okay) => { if (okay) void reload(); }),
     });
 
-  const objects = data?.objects ?? [];
+  const [sort, setSort] = useLocalStorage<{ by: SortKey; desc: boolean }>({ key: 'mm-object-sort', defaultValue: { by: 'name', desc: false } });
+  const objects = useMemo(() => sortObjects(data?.objects ?? [], sort.by, sort.desc), [data, sort.by, sort.desc]);
+  const toggleSort = (by: SortKey) =>
+    // A new column starts newest/largest first for date and size, A-Z for name.
+    setSort((cur) => (cur.by === by ? { by, desc: !cur.desc } : { by, desc: by !== 'name' }));
   const allSelected = objects.length > 0 && selected.length === objects.length;
 
   return (
@@ -211,9 +245,9 @@ function ObjectBrowser({ bucket }: { bucket: string }) {
                     aria-label="Select all"
                   />
                 </Table.Th>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Size</Table.Th>
-                <Table.Th>Last modified</Table.Th>
+                <SortTh label="Name" by="name" sort={sort} onSort={toggleSort} />
+                <SortTh label="Size" by="size" sort={sort} onSort={toggleSort} />
+                <SortTh label="Last modified" by="date" sort={sort} onSort={toggleSort} />
                 <Table.Th w={50} />
               </Table.Tr>
             </Table.Thead>
@@ -295,7 +329,7 @@ function ObjectBrowser({ bucket }: { bucket: string }) {
       )}
       {data?.truncated && (
         <Alert color="yellow" mt="sm">
-          Only the first 1000 entries are shown.
+          Only the first 1000 entries are shown (in name order from MinIO); sorting applies to these entries only.
         </Alert>
       )}
       <NewFolderModal
