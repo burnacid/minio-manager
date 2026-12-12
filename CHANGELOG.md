@@ -6,6 +6,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Added
 
 - Footer with version, GitHub link and this changelog ("What's new").
