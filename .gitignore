@@ -17,3 +17,6 @@ web/dist/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# local tool settings
+.claude/
