@@ -6,6 +6,8 @@ export interface AppCtx {
   app: AppMe;
   servers: ServerEntry[];
   reloadServers: () => Promise<void>;
+  /** Re-reads the app user (e.g. after MFA changes). */
+  refreshMe: () => void;
   logout: () => void;
 }
 

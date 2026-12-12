@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ActionIcon, Alert, Badge, Button, Checkbox, Group, Modal, PasswordInput, Stack, Switch, Table, Text, TextInput, Tooltip } from '@mantine/core';
-import { IconKey, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react';
+import { ActionIcon, Alert, Badge, Button, Checkbox, Group, Modal, Paper, PasswordInput, Stack, Switch, Table, Text, TextInput, Tooltip } from '@mantine/core';
+import { IconKey, IconPlus, IconRefresh, IconShieldOff, IconTrash } from '@tabler/icons-react';
 import { api, type AppUser } from '../api';
 import { useApp } from '../auth';
 import { PageHeader } from '../components/common';
@@ -32,6 +32,7 @@ function PasswordField({ value, onChange }: { value: string; onChange: (v: strin
 export default function AppUsers() {
   const { app } = useApp();
   const { data, error, loading, reload } = useLoad(() => api.get<AppUser[]>('/api/app/users'));
+  const settings = useLoad(() => api.get<{ requireMfa: boolean }>('/api/app/settings'));
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AppUser | null>(null);
 
@@ -46,6 +47,21 @@ export default function AppUsers() {
         Accounts for MinIO Manager itself. Every account has its own private list of servers; administrators can manage accounts but cannot see other users'
         servers or credentials.
       </Text>
+      {settings.data && (
+        <Paper withBorder p="md" mb="md">
+          <Switch
+            label="Require two-factor authentication for all app users"
+            description="Users without a passkey or authenticator app must set one up at their next sign-in before they can do anything else."
+            checked={settings.data.requireMfa}
+            onChange={(e) => {
+              const v = e.currentTarget.checked;
+              void act(() => api.put('/api/app/settings', { requireMfa: v }), v ? 'Two-factor authentication is now required' : 'Two-factor authentication is now optional').then(() =>
+                settings.reload(),
+              );
+            }}
+          />
+        </Paper>
+      )}
       <LoadState loading={loading} error={error} empty={!data} />
       {data && (
         <Table.ScrollContainer minWidth={600}>
@@ -54,9 +70,10 @@ export default function AppUsers() {
               <Table.Tr>
                 <Table.Th>Username</Table.Th>
                 <Table.Th>Administrator</Table.Th>
+                <Table.Th>2FA</Table.Th>
                 <Table.Th>Servers</Table.Th>
                 <Table.Th>Created</Table.Th>
-                <Table.Th w={90} />
+                <Table.Th w={120} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -87,11 +104,38 @@ export default function AppUsers() {
                         aria-label="Administrator"
                       />
                     </Table.Td>
+                    <Table.Td>
+                      <Badge variant="light" color={u.mfa ? 'teal' : 'gray'}>
+                        {u.mfa ? 'on' : 'off'}
+                      </Badge>
+                    </Table.Td>
                     <Table.Td>{u.servers}</Table.Td>
                     <Table.Td>{formatDate(u.createdAt)}</Table.Td>
                     <Table.Td>
                       {!self && (
                         <Group gap={4} justify="flex-end" wrap="nowrap">
+                          {u.mfa && (
+                            <Tooltip label="Reset two-factor authentication">
+                              <ActionIcon
+                                variant="subtle"
+                                color="orange"
+                                aria-label="Reset two-factor authentication"
+                                onClick={() =>
+                                  confirmDanger({
+                                    title: `Reset two-factor authentication of ${u.username}?`,
+                                    message: `All passkeys, the authenticator app and recovery codes of ${u.username} are removed. They can then sign in with only their password (and must set up 2FA again if it is required). Use this when they lost their phone or keys.`,
+                                    confirm: 'Reset 2FA',
+                                    onConfirm: () =>
+                                      act(() => api.del(`/api/app/users/${u.id}/mfa`), 'Two-factor authentication reset').then((okay) => {
+                                        if (okay) void reload();
+                                      }),
+                                  })
+                                }
+                              >
+                                <IconShieldOff size={16} />
+                              </ActionIcon>
+                            </Tooltip>
+                          )}
                           <Tooltip label="Reset password">
                             <ActionIcon variant="subtle" onClick={() => setResetting(u)} aria-label="Reset password">
                               <IconKey size={16} />
@@ -196,7 +240,8 @@ function ResetModal({ user, onClose, onDone }: { user: AppUser | null; onClose: 
         <Stack>
           <Alert color="orange" variant="light">
             Saved secret keys are encrypted with the user's own password, so they cannot be kept. After the reset, {user?.username} keeps their{' '}
-            {user?.servers ?? 0} server(s) but has to enter each secret key again. They are also logged out everywhere.
+            {user?.servers ?? 0} server(s) but has to enter each secret key again. Their passkeys, authenticator app and recovery codes are removed too, and
+            they are logged out everywhere.
           </Alert>
           <PasswordField value={password} onChange={setPassword} />
           <Group justify="flex-end">

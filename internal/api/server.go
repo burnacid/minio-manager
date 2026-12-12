@@ -23,6 +23,7 @@ type Config struct {
 	SetupToken   string // required to create the first account; empty disables setup
 	Version      string
 	Repository   string
+	PublicURL    string // e.g. https://minio-manager.example.com; used for passkeys
 	Changelog    []changelog.Release
 }
 
@@ -32,6 +33,7 @@ type Server struct {
 	sessions *session.Store
 	db       *store.Store
 	limiter  *limiter
+	eph      *ephemeral
 	secureTr http.RoundTripper
 	skipTr   http.RoundTripper
 	mux      *http.ServeMux
@@ -52,7 +54,7 @@ func New(cfg Config, sessions *session.Store, db *store.Store, static fs.FS) *Se
 	secure := http.DefaultTransport.(*http.Transport).Clone()
 	skip := http.DefaultTransport.(*http.Transport).Clone()
 	skip.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit per-server opt-in
-	s := &Server{cfg: cfg, sessions: sessions, db: db, limiter: newLimiter(), secureTr: secure, skipTr: skip, mux: http.NewServeMux()}
+	s := &Server{cfg: cfg, sessions: sessions, db: db, limiter: newLimiter(), eph: newEphemeral(), secureTr: secure, skipTr: skip, mux: http.NewServeMux()}
 	s.routes(static)
 	return s
 }
@@ -76,10 +78,29 @@ func (s *Server) routes(static fs.FS) {
 	m.HandleFunc("GET /api/app/status", s.handleStatus)
 	m.HandleFunc("POST /api/app/setup", s.csrf(s.handleSetup))
 	m.HandleFunc("POST /api/app/login", s.csrf(s.handleLogin))
+	m.HandleFunc("POST /api/app/login/mfa", s.csrf(s.handleLoginCode))
+	m.HandleFunc("POST /api/app/login/mfa/passkey/begin", s.csrf(s.handleLoginMFAPasskeyBegin))
+	m.HandleFunc("POST /api/app/login/mfa/passkey/finish", s.csrf(s.handleLoginMFAPasskeyFinish))
+	m.HandleFunc("POST /api/app/login/passkey/begin", s.csrf(s.handlePasskeyLoginBegin))
+	m.HandleFunc("POST /api/app/login/passkey/finish", s.csrf(s.handlePasskeyLoginFinish))
 	m.HandleFunc("POST /api/app/logout", s.csrf(s.handleLogout))
-	m.HandleFunc("GET /api/app/me", s.user(s.handleAppMe))
-	m.HandleFunc("GET /api/app/about", s.user(s.handleAbout))
+
+	// Allowed while MFA setup is still required (s.enroll); everything else uses s.user.
+	m.HandleFunc("GET /api/app/me", s.enroll(s.handleAppMe))
+	m.HandleFunc("GET /api/app/about", s.enroll(s.handleAbout))
+	m.HandleFunc("GET /api/app/me/security", s.enroll(s.handleSecurity))
+	m.HandleFunc("POST /api/app/me/totp/setup", s.enroll(s.handleTOTPSetup))
+	m.HandleFunc("POST /api/app/me/totp/enable", s.enroll(s.handleTOTPEnable))
+	m.HandleFunc("POST /api/app/me/passkeys/begin", s.enroll(s.handlePasskeyRegisterBegin))
+	m.HandleFunc("POST /api/app/me/passkeys/finish", s.enroll(s.handlePasskeyRegisterFinish))
+	m.HandleFunc("POST /api/app/me/passkeys/{id}/unlock/begin", s.enroll(s.handlePasskeyUnlockBegin))
+	m.HandleFunc("POST /api/app/me/passkeys/{id}/unlock/finish", s.enroll(s.handlePasskeyUnlockFinish))
+
 	m.HandleFunc("PUT /api/app/me/password", s.user(s.handleChangePassword))
+	m.HandleFunc("DELETE /api/app/me/totp", s.user(s.handleTOTPDisable))
+	m.HandleFunc("POST /api/app/me/recovery", s.user(s.handleRecoveryRegenerate))
+	m.HandleFunc("PUT /api/app/me/passkeys/{id}", s.user(s.handlePasskeyRename))
+	m.HandleFunc("DELETE /api/app/me/passkeys/{id}", s.user(s.handlePasskeyDelete))
 
 	m.HandleFunc("GET /api/app/servers", s.user(s.listServers))
 	m.HandleFunc("POST /api/app/servers", s.user(s.createServer))
@@ -93,6 +114,9 @@ func (s *Server) routes(static fs.FS) {
 	m.HandleFunc("PUT /api/app/users/{id}", s.appAdmin(s.updateAppUser))
 	m.HandleFunc("PUT /api/app/users/{id}/password", s.appAdmin(s.resetAppUserPassword))
 	m.HandleFunc("DELETE /api/app/users/{id}", s.appAdmin(s.deleteAppUser))
+	m.HandleFunc("DELETE /api/app/users/{id}/mfa", s.appAdmin(s.resetAppUserMFA))
+	m.HandleFunc("GET /api/app/settings", s.appAdmin(s.getSettings))
+	m.HandleFunc("PUT /api/app/settings", s.appAdmin(s.putSettings))
 	m.HandleFunc("/api/app/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
@@ -168,8 +192,14 @@ func (s *Server) csrf(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// user requires a logged-in app user.
-func (s *Server) user(next http.HandlerFunc) http.HandlerFunc {
+// user requires a logged-in app user who has completed any required MFA setup.
+func (s *Server) user(next http.HandlerFunc) http.HandlerFunc { return s.userWith(true, next) }
+
+// enroll requires a logged-in app user, but also lets users through who still
+// have to set up MFA (for the setup endpoints themselves).
+func (s *Server) enroll(next http.HandlerFunc) http.HandlerFunc { return s.userWith(false, next) }
+
+func (s *Server) userWith(enforceMFA bool, next http.HandlerFunc) http.HandlerFunc {
 	return s.csrf(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(cookieName)
 		var se *session.Session
@@ -184,6 +214,10 @@ func (s *Server) user(next http.HandlerFunc) http.HandlerFunc {
 		if err != nil { // account was deleted
 			s.sessions.Delete(se.ID)
 			writeError(w, http.StatusUnauthorized, "not logged in")
+			return
+		}
+		if enforceMFA && !u.HasMFA() && s.db.Settings().RequireMFA {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Set up two-factor authentication first.", "mfaSetupRequired": true})
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), userCtxKey{}, &reqUser{se, u})))

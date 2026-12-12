@@ -34,7 +34,17 @@ Admin API through the official Go SDKs (`madmin-go`, `minio-go`).
   - Changing your own password keeps your saved credentials.
   - **Forgot your password?** An administrator can reset it, but your saved secret keys
     cannot be recovered. You keep your servers and must enter the secret keys again.
-- Failed logins are rate-limited per client IP and username.
+- **Two-factor authentication (optional, or required by an administrator):**
+  - **Passkeys** (Touch ID, Windows Hello, Android, iCloud Keychain, Google Password Manager,
+    1Password, Bitwarden, YubiKey and others). A passkey that supports the WebAuthn **PRF**
+    extension also allows **passwordless sign-in**: it unlocks the data key directly, so saved
+    secrets stay encrypted. Other passkeys and security keys work as a second factor after the password.
+  - **Authenticator app** (TOTP: Google/Microsoft Authenticator, Bitwarden, 1Password, ...).
+  - **Recovery codes** (10 one-time codes), created with the first second factor.
+  - The authenticator secret is encrypted with the account's data key; recovery codes are stored hashed.
+  - Administrators can require 2FA for everyone and reset a user's 2FA (lost phone or key).
+    A password reset by an administrator also removes the user's 2FA methods.
+- Failed logins and second-factor attempts are rate-limited.
 - The session cookie is HttpOnly and SameSite=Strict. Every state-changing request needs a custom
   header (CSRF protection). A strict Content-Security-Policy is set.
 - On each server you can do exactly what the saved MinIO identity can do. Menu items the identity
@@ -48,9 +58,13 @@ Admin API through the official Go SDKs (`madmin-go`, `minio-go`).
 | --- | --- | --- |
 | `DATA_DIR` | `/data` | Where `store.json` (accounts, encrypted server credentials) is kept |
 | `SETUP_TOKEN` | *(random, logged)* | Token needed to create the first account |
+| `PUBLIC_URL` | *(page origin)* | Public address, e.g. `https://minio-manager.example.com`. Recommended behind a reverse proxy; passkeys are bound to this host name |
 | `LISTEN_ADDR` | `:8080` | Listen address |
 | `SESSION_TTL` | `8h` | Session lifetime |
 | `COOKIE_SECURE` | `false` | Mark the session cookie `Secure` (enable behind HTTPS) |
+
+Passkeys need HTTPS (or `localhost`) and are tied to the host name: passkeys created at one
+address do not work at another.
 
 MinIO servers are added in the UI under **Servers**. Use the URL of the **S3 API**,
 not the console port (e.g. `https://s3.example.com` or `http://minio:9000`). A self-signed

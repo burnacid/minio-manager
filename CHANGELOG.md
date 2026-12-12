@@ -10,6 +10,10 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 - Footer with version, GitHub link and this changelog ("What's new").
 - GitHub releases are created automatically with the notes from this changelog.
+- Passkeys: passwordless sign-in (unlocks saved credentials through the WebAuthn PRF extension) or as a second factor.
+- Two-factor authentication with an authenticator app (TOTP) and one-time recovery codes.
+- Administrators can require two-factor authentication for all users and reset a user's 2FA.
+- `PUBLIC_URL` setting for the public address (used for passkeys).
 
 ## [0.1.0] - 2026-12-12
 

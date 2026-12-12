@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Alert, Button, Paper, PasswordInput, Stack, Text } from '@mantine/core';
+import { Alert, Button, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core';
 import { api } from '../api';
 import { useApp } from '../auth';
 import { PageHeader } from '../components/common';
+import SecuritySettings from '../components/Security';
 import { notifyErr, notifyOk } from '../util';
 
 export default function Account() {
-  const { app } = useApp();
+  const { app, refreshMe } = useApp();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -58,6 +59,12 @@ export default function Account() {
             </Button>
           </Stack>
         </form>
+      </Paper>
+      <Title order={3} mt="xl" mb="md">
+        Sign-in security
+      </Title>
+      <Paper withBorder p="lg" maw={720}>
+        <SecuritySettings onChange={refreshMe} />
       </Paper>
     </>
   );

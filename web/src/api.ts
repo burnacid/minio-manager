@@ -13,6 +13,11 @@ export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
 }
 
+let onMfaSetupRequired: (() => void) | null = null;
+export function setMfaSetupRequiredHandler(fn: () => void) {
+  onMfaSetupRequired = fn;
+}
+
 // The server that server-scoped calls go to. Pages call '/api/users' etc.;
 // request() rewrites that to '/api/s/{server}/users'. App-level calls use '/api/app/...'.
 let activeServer: string | null = null;
@@ -50,6 +55,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   if (!res.ok) {
     const msg = (data as { error?: string } | null)?.error || `${res.status} ${res.statusText}`;
     if (res.status === 401 && !url.startsWith('/api/app/login') && !url.startsWith('/api/app/setup') && onUnauthorized) onUnauthorized();
+    if (res.status === 403 && (data as { mfaSetupRequired?: boolean } | null)?.mfaSetupRequired && onMfaSetupRequired) onMfaSetupRequired();
     throw new ApiError(res.status, msg, data);
   }
   return data as T;
@@ -70,6 +76,30 @@ export interface AppMe {
   id: string;
   username: string;
   isAdmin: boolean;
+  hasMfa: boolean;
+  /** MFA is required on this server but not set up yet: only setup is possible. */
+  mfaSetupRequired: boolean;
+}
+
+/** Response of a password login when a second factor is needed. */
+export interface MfaChallenge {
+  mfaRequired: true;
+  methods: { totp: boolean; passkey: boolean; recovery: boolean };
+}
+
+export interface PasskeyInfo {
+  id: string;
+  name: string;
+  passwordless: boolean;
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
+export interface Security {
+  totp: boolean;
+  recoveryRemaining: number;
+  passkeys: PasskeyInfo[];
+  requireMfa: boolean;
 }
 
 export interface ServerEntry {
@@ -104,6 +134,7 @@ export interface AppUser {
   id: string;
   username: string;
   isAdmin: boolean;
+  mfa: boolean;
   servers: number;
   createdAt: string;
 }

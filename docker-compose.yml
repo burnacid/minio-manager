@@ -11,6 +11,7 @@ services:
     volumes:
       - minio-manager-data:/data
     environment:
+      # PUBLIC_URL: "https://minio-manager.example.com"  # address users open; used for passkeys
       # COOKIE_SECURE: "true"     # set when served behind HTTPS
       # SETUP_TOKEN: "..."        # optional fixed token for creating the first account
       SESSION_TTL: "8h"

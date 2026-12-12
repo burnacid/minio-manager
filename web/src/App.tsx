@@ -13,6 +13,7 @@ import {
   Loader,
   Menu,
   NavLink,
+  Paper,
   Select,
   Stack,
   Text,
@@ -39,7 +40,7 @@ import {
   IconUsers,
   IconUsersGroup,
 } from '@tabler/icons-react';
-import { api, setActiveServer, setUnauthorizedHandler, type AppMe, type Me, type Permissions, type ServerEntry } from './api';
+import { api, setActiveServer, setMfaSetupRequiredHandler, setUnauthorizedHandler, type AppMe, type Me, type Permissions, type ServerEntry } from './api';
 import { AppContext, ServerContext, useApp } from './auth';
 import Login, { Setup } from './pages/Login';
 import Overview from './pages/Overview';
@@ -47,6 +48,7 @@ import Servers from './pages/Servers';
 import Account from './pages/Account';
 import AppUsers from './pages/AppUsers';
 import Footer from './components/Footer';
+import SecuritySettings from './components/Security';
 import Dashboard from './pages/Dashboard';
 import Users from './pages/Users';
 import UserDetail from './pages/UserDetail';
@@ -72,8 +74,16 @@ export default function App() {
   const [app, setApp] = useState<AppMe | null | 'setup' | undefined>(undefined);
   const [servers, setServers] = useState<ServerEntry[] | null>(null);
 
+  const refreshMe = useCallback(() => {
+    api
+      .get<AppMe>('/api/app/me')
+      .then(setApp)
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     setUnauthorizedHandler(() => setApp(null));
+    setMfaSetupRequiredHandler(refreshMe);
     (async () => {
       try {
         const st = await api.get<{ setupRequired: boolean }>('/api/app/status');
@@ -83,7 +93,7 @@ export default function App() {
         setApp(null);
       }
     })();
-  }, []);
+  }, [refreshMe]);
 
   const reloadServers = useCallback(async () => {
     try {
@@ -93,7 +103,7 @@ export default function App() {
     }
   }, []);
 
-  const loggedIn = app && app !== 'setup';
+  const loggedIn = app && app !== 'setup' && !app.mfaSetupRequired;
   useEffect(() => {
     if (loggedIn) void reloadServers();
     else setServers(null);
@@ -113,9 +123,15 @@ export default function App() {
     );
   if (app === 'setup') return <Setup onDone={setApp} />;
   if (app === null) return <Login onLogin={setApp} />;
+  if (app.mfaSetupRequired)
+    return (
+      <AppContext.Provider value={{ app, servers: [], reloadServers, refreshMe, logout }}>
+        <MfaSetupScreen />
+      </AppContext.Provider>
+    );
 
   return (
-    <AppContext.Provider value={{ app, servers: servers ?? [], reloadServers, logout }}>
+    <AppContext.Provider value={{ app, servers: servers ?? [], reloadServers, refreshMe, logout }}>
       <Shell />
     </AppContext.Provider>
   );
@@ -353,5 +369,33 @@ function ServerScope({ server, state, retry }: { server: ServerEntry | null; sta
       {p.buckets && <Route path="buckets/:bucket/*" element={<BucketDetail />} />}
       <Route path="*" element={<Navigate to={`/s/${server.id}`} replace />} />
     </Routes>
+  );
+}
+
+/** Shown when an administrator requires MFA and this account has none yet. */
+function MfaSetupScreen() {
+  const { app, refreshMe, logout } = useApp();
+  return (
+    <Center mih="100vh" p="md" bg="var(--mantine-color-body)">
+      <Stack w={640} maw="100%">
+        <Group justify="space-between">
+          <Group gap="sm">
+            <img src="/favicon.svg" width={30} height={30} alt="" />
+            <Text fw={700} size="lg">
+              Set up two-factor authentication
+            </Text>
+          </Group>
+          <Button variant="subtle" color="gray" leftSection={<IconLogout size={16} />} onClick={logout}>
+            Log out
+          </Button>
+        </Group>
+        <Alert color="blue" variant="light">
+          Hi {app.username}. An administrator requires two-factor authentication for every account. Add a passkey or an authenticator app to continue.
+        </Alert>
+        <Paper withBorder p="lg">
+          <SecuritySettings onChange={refreshMe} />
+        </Paper>
+      </Stack>
+    </Center>
   );
 }

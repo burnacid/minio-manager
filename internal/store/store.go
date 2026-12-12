@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
+
 	"github.com/burnacid/minio-manager/internal/vault"
 )
 
@@ -30,6 +32,37 @@ type User struct {
 	IsAdmin   bool              `json:"isAdmin"`
 	Creds     vault.Credentials `json:"creds"`
 	CreatedAt time.Time         `json:"createdAt"`
+
+	// Multi-factor authentication.
+	TOTPSecretEnc   []byte    `json:"totpSecretEnc,omitempty"` // encrypted with the user's data key
+	TOTPLastCounter int64     `json:"totpLastCounter,omitempty"`
+	RecoveryHashes  []string  `json:"recoveryHashes,omitempty"` // SHA-256 of unused recovery codes
+	WebAuthnID      []byte    `json:"webauthnId,omitempty"`     // passkey user handle
+	Passkeys        []Passkey `json:"passkeys,omitempty"`
+}
+
+// HasMFA reports whether a second factor is configured.
+func (u *User) HasMFA() bool { return len(u.TOTPSecretEnc) > 0 || len(u.Passkeys) > 0 }
+
+// ClearMFA removes every second factor and passkey.
+func (u *User) ClearMFA() {
+	u.TOTPSecretEnc, u.TOTPLastCounter, u.RecoveryHashes, u.Passkeys = nil, 0, nil, nil
+}
+
+// Passkey is a registered WebAuthn credential.
+type Passkey struct {
+	Name       string              `json:"name"`
+	Credential webauthn.Credential `json:"credential"`
+	// WrappedDEK is the user's data key encrypted with a key derived from the
+	// passkey's PRF output. Empty: the passkey works only as a second factor.
+	WrappedDEK []byte    `json:"wrappedDek,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+	LastUsedAt time.Time `json:"lastUsedAt,omitzero"`
+}
+
+// Settings are app-wide options.
+type Settings struct {
+	RequireMFA bool `json:"requireMfa"`
 }
 
 // Server is a MinIO instance saved by a user.
@@ -45,9 +78,10 @@ type Server struct {
 }
 
 type data struct {
-	Version int       `json:"version"`
-	Users   []*User   `json:"users"`
-	Servers []*Server `json:"servers"`
+	Version  int       `json:"version"`
+	Settings Settings  `json:"settings"`
+	Users    []*User   `json:"users"`
+	Servers  []*Server `json:"servers"`
 }
 
 // Store is a thread-safe JSON-file store. Getters return copies.
@@ -124,6 +158,28 @@ func (s *Store) mutate(fn func(d *data) error) error {
 
 func cp[T any](v *T) *T { c := *v; return &c }
 
+// cpUser deep-copies the slices callers may modify.
+func cpUser(u *User) *User {
+	c := *u
+	c.RecoveryHashes = append([]string(nil), u.RecoveryHashes...)
+	c.Passkeys = append([]Passkey(nil), u.Passkeys...)
+	return &c
+}
+
+// ---------- settings ----------
+
+// Settings returns the app-wide settings.
+func (s *Store) Settings() Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.d.Settings
+}
+
+// SetSettings saves the app-wide settings.
+func (s *Store) SetSettings(v Settings) error {
+	return s.mutate(func(d *data) error { d.Settings = v; return nil })
+}
+
 // ---------- users ----------
 
 // UserCount returns the number of app users.
@@ -139,7 +195,7 @@ func (s *Store) Users() []*User {
 	defer s.mu.Unlock()
 	out := make([]*User, 0, len(s.d.Users))
 	for _, u := range s.d.Users {
-		out = append(out, cp(u))
+		out = append(out, cpUser(u))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Username < out[j].Username })
 	return out
@@ -151,7 +207,7 @@ func (s *Store) UserByName(name string) (*User, error) {
 	defer s.mu.Unlock()
 	for _, u := range s.d.Users {
 		if strings.EqualFold(u.Username, name) {
-			return cp(u), nil
+			return cpUser(u), nil
 		}
 	}
 	return nil, ErrNotFound
@@ -163,7 +219,19 @@ func (s *Store) User(id string) (*User, error) {
 	defer s.mu.Unlock()
 	for _, u := range s.d.Users {
 		if u.ID == id {
-			return cp(u), nil
+			return cpUser(u), nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// UserByWebAuthnID finds a user by passkey user handle.
+func (s *Store) UserByWebAuthnID(handle []byte) (*User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, u := range s.d.Users {
+		if len(u.WebAuthnID) > 0 && string(u.WebAuthnID) == string(handle) {
+			return cpUser(u), nil
 		}
 	}
 	return nil, ErrNotFound
@@ -180,7 +248,7 @@ func (s *Store) AddUser(u *User, onlyIfEmpty bool) error {
 				return ErrExists
 			}
 		}
-		d.Users = append(d.Users, cp(u))
+		d.Users = append(d.Users, cpUser(u))
 		return nil
 	})
 }
@@ -212,6 +280,12 @@ func (s *Store) SetPassword(id string, c vault.Credentials, wipeSecrets bool) er
 			return ErrNotFound
 		}
 		if wipeSecrets {
+			// MFA data is bound to the old data key or to the old account state.
+			for _, u := range d.Users {
+				if u.ID == id {
+					u.ClearMFA()
+				}
+			}
 			for _, sv := range d.Servers {
 				if sv.OwnerID == id {
 					sv.SecretEnc = nil

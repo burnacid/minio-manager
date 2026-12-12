@@ -129,9 +129,14 @@ type appMe struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 	IsAdmin  bool   `json:"isAdmin"`
+	HasMFA   bool   `json:"hasMfa"`
+	// MFASetupRequired: MFA is required but not set up; only setup is allowed.
+	MFASetupRequired bool `json:"mfaSetupRequired"`
 }
 
-func toAppMe(u *store.User) appMe { return appMe{u.ID, u.Username, u.IsAdmin} }
+func (s *Server) appMe(u *store.User) appMe {
+	return appMe{u.ID, u.Username, u.IsAdmin, u.HasMFA(), !u.HasMFA() && s.db.Settings().RequireMFA}
+}
 
 func (s *Server) startSession(w http.ResponseWriter, u *store.User, dek []byte) error {
 	se, err := s.sessions.Create(u.ID, dek)
@@ -202,7 +207,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAppMe(u))
+	writeJSON(w, http.StatusOK, s.appMe(u))
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -238,11 +243,15 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	defer vault.Zero(dek)
 	s.limiter.reset(key)
+	if u.HasMFA() {
+		s.beginSecondFactor(w, u, dek)
+		return
+	}
 	if err := s.startSession(w, u, dek); err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAppMe(u))
+	writeJSON(w, http.StatusOK, s.appMe(u))
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -254,7 +263,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAppMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, toAppMe(current(r).user))
+	writeJSON(w, http.StatusOK, s.appMe(current(r).user))
 }
 
 // handleAbout returns the version, project link and changelog. Only for
@@ -668,6 +677,7 @@ type appUserDTO struct {
 	ID        string    `json:"id"`
 	Username  string    `json:"username"`
 	IsAdmin   bool      `json:"isAdmin"`
+	MFA       bool      `json:"mfa"`
 	Servers   int       `json:"servers"`
 	CreatedAt time.Time `json:"createdAt"`
 }
@@ -675,7 +685,7 @@ type appUserDTO struct {
 func (s *Server) listAppUsers(w http.ResponseWriter, r *http.Request) {
 	out := []appUserDTO{}
 	for _, u := range s.db.Users() {
-		out = append(out, appUserDTO{u.ID, u.Username, u.IsAdmin, len(s.db.Servers(u.ID)), u.CreatedAt})
+		out = append(out, appUserDTO{u.ID, u.Username, u.IsAdmin, u.HasMFA(), len(s.db.Servers(u.ID)), u.CreatedAt})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -709,7 +719,7 @@ func (s *Server) createAppUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "cannot save: "+err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, appUserDTO{u.ID, u.Username, u.IsAdmin, 0, u.CreatedAt})
+	writeJSON(w, http.StatusOK, appUserDTO{u.ID, u.Username, u.IsAdmin, false, 0, u.CreatedAt})
 }
 
 func (s *Server) adminCount() int {

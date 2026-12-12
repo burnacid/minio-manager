@@ -62,6 +62,7 @@ func main() {
 		CookieSecure: envBool("COOKIE_SECURE", false),
 		SessionTTL:   ttl,
 		Version:      version,
+		PublicURL:    strings.TrimRight(env("PUBLIC_URL", ""), "/"),
 		Repository:   minimanager.Repository,
 		Changelog:    changelog.Parse(minimanager.Changelog),
 	}

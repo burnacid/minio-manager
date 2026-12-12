@@ -9,7 +9,9 @@ package vault
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 
@@ -134,4 +136,13 @@ func Zero(b []byte) {
 	for i := range b {
 		b[i] = 0
 	}
+}
+
+// PRFKey derives a 32-byte wrapping key from a WebAuthn PRF output.
+func PRFKey(prf []byte) []byte {
+	k, err := hkdf.Key(sha256.New, prf, nil, "minio-manager passkey dek wrap", keyLen)
+	if err != nil {
+		panic("vault: hkdf: " + err.Error())
+	}
+	return k
 }
