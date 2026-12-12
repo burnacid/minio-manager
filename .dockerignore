@@ -1,0 +1,6 @@
+.testenv
+.env*
+bin/
+web/node_modules/
+web/dist/
+data/

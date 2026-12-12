@@ -1,0 +1,19 @@
+# local secrets / test credentials
+.testenv
+.env
+.env.*
+
+# build output
+bin/
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+
+# local data (accounts, encrypted server credentials)
+/data/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,34 @@
+# Self-contained playground: two disposable MinIO servers plus the manager.
+# docker compose -p mm-test -f docker-compose.test.yml up -d --build
+# First account: setup token "test-setup-token".
+# (The automated test creates app account "tester" / "tester-password-2" with both servers.)
+# Add servers in the UI: http://minio:9000 (testadmin / testadmin-secret-123)
+#                    and http://minio2:9000 (testadmin2 / testadmin2-secret-456)
+services:
+  minio:
+    # Official minio/minio images are no longer published on Docker Hub.
+    image: bitnamilegacy/minio:latest
+    environment:
+      MINIO_ROOT_USER: testadmin
+      MINIO_ROOT_PASSWORD: testadmin-secret-123
+    ports:
+      - "127.0.0.1:19000:9000"
+  minio2:
+    image: bitnamilegacy/minio:latest
+    environment:
+      MINIO_ROOT_USER: testadmin2
+      MINIO_ROOT_PASSWORD: testadmin2-secret-456
+    ports:
+      - "127.0.0.1:19001:9000"
+  minio-manager:
+    build: .
+    depends_on: [minio, minio2]
+    environment:
+      SETUP_TOKEN: "test-setup-token"
+    volumes:
+      - manager-data:/data
+    ports:
+      - "127.0.0.1:18081:8080"
+
+volumes:
+  manager-data:

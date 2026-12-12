@@ -1,0 +1,19 @@
+# Example: run MinIO Manager. MinIO servers are added in the web UI.
+# On first start, read the setup token from the logs:
+#   docker compose logs minio-manager | grep "setup token"
+services:
+  minio-manager:
+    build: .
+    image: minio-manager:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - minio-manager-data:/data
+    environment:
+      # COOKIE_SECURE: "true"     # set when served behind HTTPS
+      # SETUP_TOKEN: "..."        # optional fixed token for creating the first account
+      SESSION_TTL: "8h"
+
+volumes:
+  minio-manager-data:
