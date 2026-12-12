@@ -48,7 +48,16 @@ intro text
 
 func TestRepositoryChangelogParses(t *testing.T) {
 	rs := Parse(minimanager.Changelog)
-	if len(rs) == 0 || rs[0].Version == "" || rs[0].Date == "" {
-		t.Fatalf("CHANGELOG.md does not parse into releases: %+v", rs)
+	dated := 0
+	for _, r := range rs {
+		if r.Version == "" || len(r.Sections) == 0 {
+			t.Fatalf("CHANGELOG.md has an invalid release: %+v", r)
+		}
+		if r.Date != "" {
+			dated++
+		}
+	}
+	if dated == 0 {
+		t.Fatalf("CHANGELOG.md has no released versions: %+v", rs)
 	}
 }

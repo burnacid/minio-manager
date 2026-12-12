@@ -6,6 +6,11 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Footer with version, GitHub link and this changelog ("What's new").
+- GitHub releases are created automatically with the notes from this changelog.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added
@@ -25,4 +30,3 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - Object browser: folders, upload with progress, download, delete.
 - Menu items the MinIO identity has no access to are hidden.
 - Multi-platform Docker image (amd64, arm64) published to Docker Hub.
-- Footer with version, GitHub link and this changelog.
