@@ -42,6 +42,9 @@ func envBool(key string, def bool) bool {
 	return b
 }
 
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	ttl, err := time.ParseDuration(env("SESSION_TTL", "8h"))
 	if err != nil || ttl <= 0 {
@@ -81,7 +84,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("minio-manager listening on %s (data: %s)", addr, dataDir)
+		log.Printf("minio-manager %s listening on %s (data: %s)", version, addr, dataDir)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
 		}

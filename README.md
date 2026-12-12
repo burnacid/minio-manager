@@ -58,13 +58,22 @@ certificate can be accepted per server.
 
 ## Run with Docker
 
+The image is published on Docker Hub as [`burnacid/minio-manager`](https://hub.docker.com/r/burnacid/minio-manager)
+for `linux/amd64` and `linux/arm64`.
+
 ```sh
-docker compose up -d --build
-docker compose logs minio-manager | grep "setup token"
+docker run -d --name minio-manager -p 8080:8080 \
+  -v minio-manager-data:/data \
+  burnacid/minio-manager:latest
+docker logs minio-manager 2>&1 | grep "setup token"
 ```
+
+Or use [`docker-compose.yml`](docker-compose.yml): `docker compose up -d`.
 
 Open http://localhost:8080, create the first account with the token, and add your servers.
 If MinIO runs in the same compose project or Docker network, use the service name, e.g. `http://minio:9000`.
+
+To build the image yourself instead: `docker build -t minio-manager .`
 
 ### Playground
 
@@ -104,6 +113,19 @@ internal/store/      JSON-file store for accounts and servers (unit tested)
 internal/vault/      password hashing and secret encryption (unit tested)
 web/                 React + Mantine single-page app, embedded with go:embed
 ```
+
+## Releasing
+
+Push a version tag; GitHub Actions builds the multi-platform image and pushes it to Docker Hub
+(`:1.2.3`, `:1.2`, `:1` and `:latest`):
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The workflow needs two repository secrets: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
+(a Docker Hub access token with *Read & Write* scope).
 
 ## License
 

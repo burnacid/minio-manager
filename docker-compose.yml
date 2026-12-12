@@ -3,8 +3,8 @@
 #   docker compose logs minio-manager | grep "setup token"
 services:
   minio-manager:
-    build: .
-    image: minio-manager:latest
+    image: burnacid/minio-manager:latest
+    # build: .                    # or build from this repository instead
     restart: unless-stopped
     ports:
       - "8080:8080"

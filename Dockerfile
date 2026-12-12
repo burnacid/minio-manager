@@ -1,5 +1,8 @@
+# The build stages run on the build machine's own platform and cross-compile,
+# so multi-platform images (amd64 + arm64) build quickly without emulation.
+
 # --- frontend ---
-FROM node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -7,13 +10,17 @@ COPY web/ ./
 RUN npm run build
 
 # --- backend ---
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS TARGETARCH
+ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/minio-manager ./cmd/minio-manager && mkdir -p /out/data
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/minio-manager ./cmd/minio-manager \
+    && mkdir -p /out/data
 
 # --- runtime ---
 FROM gcr.io/distroless/static-debian12:nonroot
