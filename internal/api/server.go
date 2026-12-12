@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/burnacid/minio-manager/internal/changelog"
 	"github.com/burnacid/minio-manager/internal/session"
 	"github.com/burnacid/minio-manager/internal/store"
 )
@@ -20,6 +21,9 @@ type Config struct {
 	CookieSecure bool
 	SessionTTL   time.Duration
 	SetupToken   string // required to create the first account; empty disables setup
+	Version      string
+	Repository   string
+	Changelog    []changelog.Release
 }
 
 // Server is the HTTP handler.
@@ -74,6 +78,7 @@ func (s *Server) routes(static fs.FS) {
 	m.HandleFunc("POST /api/app/login", s.csrf(s.handleLogin))
 	m.HandleFunc("POST /api/app/logout", s.csrf(s.handleLogout))
 	m.HandleFunc("GET /api/app/me", s.user(s.handleAppMe))
+	m.HandleFunc("GET /api/app/about", s.user(s.handleAbout))
 	m.HandleFunc("PUT /api/app/me/password", s.user(s.handleChangePassword))
 
 	m.HandleFunc("GET /api/app/servers", s.user(s.listServers))

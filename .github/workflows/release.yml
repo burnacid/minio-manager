@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # create the GitHub release
 
 env:
   IMAGE: burnacid/minio-manager
@@ -52,3 +52,18 @@ jobs:
           build-args: VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: GitHub release with changelog notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ver="${TAG#v}"
+          awk -v v="$ver" '
+            /^## / { if (found) exit; if (index($0, "[" v "]")) { found=1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "No CHANGELOG.md entry for $ver" > notes.md; fi
+          printf '\nDocker image: `docker pull burnacid/minio-manager:%s`\n' "$ver" >> notes.md
+          gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag

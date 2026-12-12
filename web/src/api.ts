@@ -215,3 +215,18 @@ export interface Dashboard {
   };
   serverError?: string;
 }
+
+export interface ChangelogRelease {
+  version: string;
+  date?: string;
+  sections: { title: string; items: string[] }[];
+}
+
+export interface About {
+  version: string;
+  repository: string;
+  changelog: ChangelogRelease[];
+}
+
+/** Public project page (also shown before login). */
+export const REPOSITORY_URL = 'https://github.com/burnacid/minio-manager';

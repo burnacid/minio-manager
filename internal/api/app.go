@@ -14,6 +14,7 @@ import (
 
 	"github.com/minio/madmin-go/v3"
 
+	"github.com/burnacid/minio-manager/internal/changelog"
 	"github.com/burnacid/minio-manager/internal/session"
 	"github.com/burnacid/minio-manager/internal/store"
 	"github.com/burnacid/minio-manager/internal/vault"
@@ -254,6 +255,16 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAppMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toAppMe(current(r).user))
+}
+
+// handleAbout returns the version, project link and changelog. Only for
+// logged-in users, so the version is not disclosed to anonymous visitors.
+func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
+	cl := s.cfg.Changelog
+	if cl == nil {
+		cl = []changelog.Release{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"version": s.cfg.Version, "repository": s.cfg.Repository, "changelog": cl})
 }
 
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {

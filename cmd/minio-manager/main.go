@@ -16,7 +16,9 @@ import (
 	"syscall"
 	"time"
 
+	minimanager "github.com/burnacid/minio-manager"
 	"github.com/burnacid/minio-manager/internal/api"
+	"github.com/burnacid/minio-manager/internal/changelog"
 	"github.com/burnacid/minio-manager/internal/session"
 	"github.com/burnacid/minio-manager/internal/store"
 	"github.com/burnacid/minio-manager/internal/vault"
@@ -59,6 +61,9 @@ func main() {
 	cfg := api.Config{
 		CookieSecure: envBool("COOKIE_SECURE", false),
 		SessionTTL:   ttl,
+		Version:      version,
+		Repository:   minimanager.Repository,
+		Changelog:    changelog.Parse(minimanager.Changelog),
 	}
 	if db.UserCount() == 0 {
 		cfg.SetupToken = env("SETUP_TOKEN", "")

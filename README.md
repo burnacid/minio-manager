@@ -116,8 +116,9 @@ web/                 React + Mantine single-page app, embedded with go:embed
 
 ## Releasing
 
-Push a version tag; GitHub Actions builds the multi-platform image and pushes it to Docker Hub
-(`:1.2.3`, `:1.2`, `:1` and `:latest`):
+1. Move the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) to a new `## [1.2.3] - YYYY-MM-DD` section and commit.
+2. Push a version tag. GitHub Actions builds the multi-platform image, pushes it to Docker Hub
+   (`:1.2.3`, `:1.2`, `:1` and `:latest`) and creates a GitHub release with the changelog notes:
 
 ```sh
 git tag v1.2.3

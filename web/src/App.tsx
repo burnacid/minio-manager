@@ -46,6 +46,7 @@ import Overview from './pages/Overview';
 import Servers from './pages/Servers';
 import Account from './pages/Account';
 import AppUsers from './pages/AppUsers';
+import Footer from './components/Footer';
 import Dashboard from './pages/Dashboard';
 import Users from './pages/Users';
 import UserDetail from './pages/UserDetail';
@@ -172,7 +173,7 @@ function Shell() {
   }
 
   const shell = (
-    <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
+    <AppShell header={{ height: 56 }} footer={{ height: 32 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
@@ -282,6 +283,9 @@ function Shell() {
           </>
         )}
       </AppShell.Navbar>
+      <AppShell.Footer>
+        <Footer />
+      </AppShell.Footer>
       <AppShell.Main>
         <Routes>
           <Route path="/" element={<Overview />} />

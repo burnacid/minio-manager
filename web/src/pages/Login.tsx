@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { api, type AppMe } from '../api';
+import { GitHubLink } from '../components/Footer';
 
 function AuthCard({ subtitle, children }: { subtitle: string; children: React.ReactNode }) {
   return (
@@ -15,6 +16,9 @@ function AuthCard({ subtitle, children }: { subtitle: string; children: React.Re
             </Text>
           </Stack>
           {children}
+          <Center>
+            <GitHubLink />
+          </Center>
         </Stack>
       </Paper>
     </Center>
